@@ -102,6 +102,12 @@ Full guide in `DEPLOY.md`. Production shape, verified Oct 2026:
   hit `Sign in to confirm you’re not a bot` on every fetch. Even valid cookies
   are flaky from the datacenter IP (same file: 1 success / 3 failures / then
   success again) — use ↻ Retry fetch (below) rather than re-capturing.
+- YouTube "The page needs to be reloaded" with valid cookies + deno present =
+  stale yt-dlp, not cookies. yt-dlp 2026.08.19 + deno 2.9.x fails n-challenge
+  solve (`a.addOnDisposeCallback is not a function`, solver v0.8.0) on new
+  players; fixed upstream in 2026.11.23 (yt-dlp#18123). Fix is `yt-dlp -U`
+  (Dec 7 2026: 2026.08.19 → 2026.12.06, verified 3/3 previously-failing IDs
+  fetch cleanly). No pm2 restart needed (worker spawns yt-dlp per job).
 ## Sessions
 - Oct 2026 (revamp kickoff): replaced memory; removed Ollama dep + all
   embedding call sites (ask/auto-connect/suggest-links return 501 until P1/P2
