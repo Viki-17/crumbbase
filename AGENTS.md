@@ -9,7 +9,7 @@ browser-accessed.
 - **DB: SQLite** (`./data/crumbbase.db`, WAL, `better-sqlite3` + versioned SQL
   migrations). No Mongo, no RabbitMQ, no Ollama — all removed Oct 2026.
 - **AI: OpenCode sidecar only** (`pro` heavy / `flash` light, both default to
-  `opencode-go/muse-spark-1.3-contributor`, overridable via `OPENCODE_*_MODEL`).
+  `opencode-go/gpt-6-luna`, overridable via `OPENCODE_*_MODEL`).
   No embedding models in v1; semantic recall via FTS5 + AI-generated aliases.
   models in v1; semantic recall via FTS5 + AI-generated search aliases.
 - **Safe copy: Markdown mirror + git push** to private GitHub repo
@@ -53,7 +53,10 @@ Full guide in `DEPLOY.md`. Production shape, verified Oct 2026:
   (Vite dev server — never start it in production).
 - Backend = pm2 `crumbbase-api` (`./server/index.js`) + sidecar pm2
   `crumbbase-opencode` (`opencode serve --port 4096 --hostname 127.0.0.1`).
-  `pm2 save` after start/delete changes. Logs are repo-local `logs/api-*.log`.
+  V2 `opencode serve` requires HTTP Basic auth (user `opencode`): set
+  `OPENCODE_PASSWORD` in `.env`; `ecosystem.config.js` loads `.env` and passes
+  it to both sidecar + API. `pm2 save` after start/delete changes. Logs are
+  repo-local `logs/api-*.log`.
 - After any `client/` change: `npm run build` → `rsync -a --delete
   client/dist/ /var/www/crumbbase/dist/` → `chown -R www-data:www-data` →
   `nginx -t && nginx -s reload` → verify new `index-*.js` hash is served.
@@ -70,6 +73,15 @@ Full guide in `DEPLOY.md`. Production shape, verified Oct 2026:
   (`opencode serve --port 4096 --hostname 127.0.0.1`) before any structure job
   runs; client error now names the URL. A `failed` source needs manual reset
   to `processing` + a fresh `structure` job (retries are exhausted).
+- OpenCode **V2** (`opencode v2.6.6`, auto-active by Dec 25 2026) broke the V1
+  API our client used: `/session` routes are gone (405) and `/api/*` needs
+  HTTP Basic auth (`opencode` + `OPENCODE_PASSWORD`). V2 `opencode serve`
+  generates a random password on every start unless `OPENCODE_PASSWORD` is in
+  its env (we load `.env` from `ecosystem.config.js`). Sidecar model catalog
+  (`/api/model`) is empty for ~20-30s after a restart while it warms up —
+  calls in that window get 404 `ModelNotFoundError`; wait/retry. Our client
+  now POSTs `/api/experimental/generate/text` with
+  `{prompt, model:{providerID, id}}`. `@opencode-ai/sdk` removed.
 - Mongoose buffers ops while disconnected: guard queue tick and endpoints with
   `mongoose.connection.readyState !== 1`. (Kept as a lesson for SQLite: never
   let a health endpoint hang on a down dependency.)

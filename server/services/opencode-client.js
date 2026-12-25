@@ -1,8 +1,9 @@
 require("dotenv").config();
 
-// OpenCode server (sidecar via `opencode serve`) client.
-// The @opencode-ai/sdk is ESM-only, so we load it lazily via dynamic import
-// from within this CommonJS module.
+// OpenCode sidecar client (OpenCode V2 HTTP API, `opencode serve`).
+// V2 serves one-shot text generation at POST /api/experimental/generate/text
+// behind HTTP Basic auth: username "opencode" + OPENCODE_PASSWORD.
+// The legacy @opencode-ai/sdk V1 `/session` routes no longer exist in V2.
 
 const BASE_URL = process.env.OPENCODE_SERVER_URL || "http://127.0.0.1:4096";
 
@@ -20,11 +21,11 @@ function configuredModels() {
     return {
       pro: {
         providerID: PROVIDER_ID,
-        modelID: process.env.OPENCODE_PRO_MODEL || "muse-spark-1.3-contributor",
+        modelID: process.env.OPENCODE_PRO_MODEL || "gpt-6-luna",
       },
       flash: {
         providerID: PROVIDER_ID,
-        modelID: process.env.OPENCODE_FLASH_MODEL || "muse-spark-1.3-contributor",
+        modelID: process.env.OPENCODE_FLASH_MODEL || "gpt-6-luna",
       },
     };
   }
@@ -35,22 +36,23 @@ function modelFor(modelKey) {
   return models[modelKey] || models.pro;
 }
 
-// Human label recorded in mirrors/logs, e.g. "opencode-go/muse-spark-1.3-contributor".
+// Human label recorded in mirrors/logs, e.g. "opencode-go/gpt-6-luna".
 function modelLabel(modelKey = "pro") {
   const m = modelFor(modelKey);
   return `${m.providerID}/${m.modelID}`;
 }
 
-let clientPromise = null;
-
-async function getClient() {
-  if (!clientPromise) {
-    clientPromise = (async () => {
-      const { createOpencodeClient } = await import("@opencode-ai/sdk");
-      return createOpencodeClient({ baseUrl: BASE_URL });
-    })();
+function opencodePassword() {
+  try {
+    const { config } = require("../config");
+    return String(config.opencodePassword || "");
+  } catch {
+    return String(process.env.OPENCODE_PASSWORD || process.env.OPENCODE_SERVER_PASSWORD || "");
   }
-  return clientPromise;
+}
+
+function authorizationHeader() {
+  return `Basic ${Buffer.from(`opencode:${opencodePassword()}`).toString("base64")}`;
 }
 
 function formatError(context, err) {
@@ -61,59 +63,63 @@ function formatError(context, err) {
 
 /**
  * Generate raw text for a prompt using the requested model tier.
+ * Uses OpenCode V2's one-shot generation endpoint (no session kept).
  * @param {string} prompt
  * @param {"pro"|"flash"} modelKey
  * @returns {Promise<string>}
  */
 async function generate(prompt, modelKey = "pro") {
-  const client = await getClient();
   const model = modelFor(modelKey);
+  if (!opencodePassword()) {
+    throw new Error(
+      "[OpenCode] OPENCODE_PASSWORD is not set — set it in .env and restart the sidecar and API (see .env.example).",
+    );
+  }
 
-  let sessionRes;
+  let res;
   try {
-    sessionRes = await client.session.create({
-      body: { title: `job-${Date.now()}-${Math.random().toString(36).slice(2, 8)}` },
+    res = await fetch(`${BASE_URL}/api/experimental/generate/text`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: authorizationHeader(),
+      },
+      body: JSON.stringify({
+        prompt,
+        model: { providerID: model.providerID, id: model.modelID },
+      }),
     });
   } catch (err) {
+    const cause = err?.cause?.message ? ` (${err.cause.message})` : "";
     throw formatError(
-      `connect to OpenCode sidecar at ${BASE_URL} — is \`opencode serve --port 4096 --hostname 127.0.0.1\` running?`,
+      `connect to OpenCode sidecar at ${BASE_URL} — is \`opencode serve --port 4096 --hostname 127.0.0.1\` running?${cause}`,
       err,
     );
   }
-  if (sessionRes.error || !sessionRes.data?.id) {
-    throw formatError("session.create", sessionRes.error);
-  }
-  const sessionId = sessionRes.data.id;
 
-  try {
-    const result = await client.session.prompt({
-      path: { id: sessionId },
-      body: {
-        model,
-        tools: {},
-        parts: [{ type: "text", text: prompt }],
-      },
-    });
-
-    if (result.error) {
-      throw formatError("session.prompt", result.error);
+  const raw = await res.text();
+  let payload = null;
+  if (raw) {
+    try {
+      payload = JSON.parse(raw);
+    } catch {
+      // Non-JSON error body; keep raw text for diagnostics below.
     }
-
-    const text = (result.data?.parts || [])
-      .filter((p) => p.type === "text" && p.text)
-      .map((p) => p.text)
-      .join("");
-
-    if (!text.trim()) {
-      throw new Error("[OpenCode] Empty response from model");
-    }
-
-    return text.trim();
-  } finally {
-    client.session
-      .delete({ path: { id: sessionId } })
-      .catch(() => {});
   }
+
+  if (!res.ok) {
+    let detail = payload?.message || payload?._tag || raw.trim().slice(0, 300) || `HTTP ${res.status}`;
+    if (res.status === 401) {
+      detail = "unauthorized — OPENCODE_PASSWORD does not match the sidecar's OPENCODE_PASSWORD";
+    }
+    throw formatError(`generate HTTP ${res.status}`, new Error(detail));
+  }
+
+  const text = payload?.data?.text;
+  if (typeof text !== "string" || !text.trim()) {
+    throw new Error("[OpenCode] Empty response from model");
+  }
+  return text.trim();
 }
 
 function parseJSON(text) {

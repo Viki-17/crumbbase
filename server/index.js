@@ -85,14 +85,19 @@ router.get("/setup/status", async (req, res) => {
   }
 
   async function reachable(url) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 3000);
     try {
-      const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 3000);
-      await fetch(url, { signal: controller.signal });
-      clearTimeout(timer);
-      return true;
+      const password = config.opencodePassword || "";
+      const headers = password
+        ? { Authorization: `Basic ${Buffer.from(`opencode:${password}`).toString("base64")}` }
+        : {};
+      const res = await fetch(`${url.replace(/\/$/, "")}/api/info`, { headers, signal: controller.signal });
+      return res.ok;
     } catch {
       return false;
+    } finally {
+      clearTimeout(timer);
     }
   }
 

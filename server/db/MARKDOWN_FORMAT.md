@@ -36,7 +36,7 @@ sources:
     resource: https://www.youtube.com/watch?v=abc123
     title: How X works
     author: Channel Name
-generated: {by: crumbbase/muse-spark, at: '2026-10-11T10:00:00.000Z'}
+generated: {by: crumbbase/gpt-6-luna, at: '2026-10-11T10:00:00.000Z'}
 status: stable
 id: 1aaa577b-7021-4eb7-8b3b-7e61535e961e
 source_id: 5f626814-a728-429a-aa42-8e326c9ea66c

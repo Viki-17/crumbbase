@@ -139,9 +139,13 @@ Fill in / confirm these values:
 PORT=3001
 OPENCODE_SERVER_URL=http://127.0.0.1:4096
 
-# Both default to opencode-go/muse-spark-1.3-contributor; override only if needed
+# Both default to opencode-go/gpt-6-luna; override only if needed
 # OPENCODE_PRO_MODEL=
 # OPENCODE_FLASH_MODEL=
+
+# V2 sidecar HTTP Basic auth password (both sidecar + API read .env via
+# ecosystem.config.js). Generate with: openssl rand -hex 32
+OPENCODE_PASSWORD=
 
 DATA_DIR=./data
 TRANSCRIPT_PROVIDER=auto

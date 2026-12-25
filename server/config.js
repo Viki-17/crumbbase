@@ -6,9 +6,12 @@ const { z } = require("zod");
 const envSchema = z.object({
   PORT: z.coerce.number().int().positive().default(3001),
   OPENCODE_SERVER_URL: z.string().default("http://127.0.0.1:4096"),
+  // HTTP Basic auth password for the OpenCode V2 sidecar (`opencode serve`).
+  // Must match the sidecar's OPENCODE_PASSWORD (ecosystem.config.js loads .env).
+  OPENCODE_PASSWORD: z.string().default(""),
   // Model refs on the opencode-go provider (auth via `opencode auth login`).
-  OPENCODE_PRO_MODEL: z.string().default("muse-spark-1.3-contributor"),
-  OPENCODE_FLASH_MODEL: z.string().default("muse-spark-1.3-contributor"),
+  OPENCODE_PRO_MODEL: z.string().default("gpt-6-luna"),
+  OPENCODE_FLASH_MODEL: z.string().default("gpt-6-luna"),
   // Revamp P0: SQLite lives under DATA_DIR (./data/crumbbase.db + pages mirror).
   DATA_DIR: z.string().default("./data"),
   // Transcript capture: auto = try yt-dlp, fall back to pasted text;
@@ -37,6 +40,7 @@ function isTruthy(value) {
 const config = {
   port: parsed.PORT,
   opencodeServerUrl: parsed.OPENCODE_SERVER_URL,
+  opencodePassword: parsed.OPENCODE_PASSWORD,
   opencodeProModel: parsed.OPENCODE_PRO_MODEL,
   opencodeFlashModel: parsed.OPENCODE_FLASH_MODEL,
   dataDir: parsed.DATA_DIR,

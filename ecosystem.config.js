@@ -1,3 +1,8 @@
+const path = require("path");
+
+// The OpenCode V2 sidecar and the API share the Basic auth password from .env.
+require("dotenv").config({ path: path.join(__dirname, ".env"), quiet: true });
+
 module.exports = {
   apps: [
     {
@@ -7,8 +12,11 @@ module.exports = {
       name: "crumbbase-opencode",
       script: "opencode",
       args: "serve --port 4096 --hostname 127.0.0.1",
+      max_memory_restart: "1G",
+      cron_restart: "0 4 * * *",
       env: {
         NODE_ENV: "production",
+        OPENCODE_PASSWORD: process.env.OPENCODE_PASSWORD || "",
       },
       error_file: "./logs/opencode-err.log",
       out_file: "./logs/opencode-out.log",
@@ -16,10 +24,12 @@ module.exports = {
     {
       name: "crumbbase-api",
       script: "./server/index.js",
+      max_memory_restart: "350M",
       cron_restart: "0 0 * * *",
       env: {
         NODE_ENV: "production",
         OPENCODE_SERVER_URL: "http://127.0.0.1:4096",
+        OPENCODE_PASSWORD: process.env.OPENCODE_PASSWORD || "",
         // Add other env vars here
       },
       // Error handling

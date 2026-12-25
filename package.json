@@ -16,7 +16,6 @@
   "license": "ISC",
   "dependencies": {
     "@napi-rs/canvas": "^0.1.88",
-    "@opencode-ai/sdk": "^1.18.25",
     "better-sqlite3": "^12.11.1",
     "body-parser": "^2.2.2",
     "concurrently": "^9.2.1",
